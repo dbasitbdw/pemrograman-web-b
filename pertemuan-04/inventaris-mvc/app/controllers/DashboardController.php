@@ -1,2 +1,5 @@
 <?php
-class DashboardController extends HomeController {}
+
+class DashboardController extends HomeController
+{
+}

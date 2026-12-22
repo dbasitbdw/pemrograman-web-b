@@ -1,0 +1,6 @@
+<?php
+require_once __DIR__.'/../app/config/config.php'; require_once __DIR__.'/../app/core/helpers.php'; require_once __DIR__.'/../app/core/Security.php'; require_once __DIR__.'/../app/core/Middleware.php'; require_once __DIR__.'/../app/core/Csv.php';
+ini_set('session.save_path', '/tmp'); Security::startSession();
+$passed=0;$failed=0;function check(string $label,bool $ok):void{global $passed,$failed;echo ($ok?'PASS ':'FAIL ').$label."\n";$ok?$passed++:$failed++;}
+check('admin wildcard',Middleware::roleCan('admin','logs.view')); check('manager create',Middleware::roleCan('manager','items.create')); check('manager restore denied',!Middleware::roleCan('manager','items.restore')); check('staff create denied',!Middleware::roleCan('staff','items.create')); check('staff transaction',Middleware::roleCan('staff','transactions.create')); check('unknown denied',!Middleware::roleCan('guest','items.view'));
+check('CSV equals',Csv::safe('=1+1')==="'=1+1"); check('CSV plain',Csv::safe('Laptop')==='Laptop'); check('CSV number',Csv::safe(125)==='125'); check('CSRF plus',strlen(bin2hex(random_bytes(32)))===64); check('query array denied',query_param('missing','default')==='default'); $_POST=['x'=>' y ']; check('post trim',post_input()['x']==='y'); echo "Lulus: {$passed} | Gagal: {$failed}\n"; exit($failed?1:0);

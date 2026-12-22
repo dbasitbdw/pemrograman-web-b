@@ -1,0 +1,8 @@
+mysql -u root -p < database/migration_v2.sql
+
+php -S localhost:8000 -t public
+
+Buka browser pada:
+
+http://localhost:8000
+

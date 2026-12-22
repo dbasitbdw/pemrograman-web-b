@@ -8,4 +8,5 @@
     <div class="col-md-6"><label class="form-label">Harga Satuan</label><input type="number" name="price" class="form-control" min="0" step="0.01" value="<?= $value('price', 0) ?>"></div>
     <div class="col-md-6"><label class="form-label">Tanggal Masuk</label><input type="date" name="entry_date" class="form-control" value="<?= $value('entry_date') ?>"></div>
     <div class="col-12"><label class="form-label">Keterangan</label><textarea name="description" rows="3" class="form-control"><?= $value('description') ?></textarea></div>
+    <div class="col-12"><label class="form-label">Foto Barang</label><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="form-control"><small class="text-muted">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</small><?php if (!empty($item['photo'])): ?><div class="mt-2"><img src="<?= e(asset($item['photo'])) ?>" alt="Foto barang" style="width:96px;height:96px;object-fit:cover"><label class="ms-2"><input type="checkbox" name="remove_photo" value="1"> Hapus foto</label></div><?php endif; ?></div>
 </div>

@@ -11,17 +11,34 @@ class AuthController extends Controller {
         $password = $_POST['password'] ?? '';
         $user = $this->model('User')->login($username, $password);
         if ($user) {
-            $_SESSION['user'] = $user;
+            Security::loginUser($user);
+            $this->model('User')->touchLogin((int) $user['id']);
+            $this->model('ActivityLog')->record(
+                (int) $user['id'],
+                'auth.login',
+                'user',
+                (int) $user['id'],
+                'Login berhasil'
+            );
             $this->flash('success', 'Selamat datang, ' . $user['full_name'] . '!');
             $this->redirect('dashboard');
         }
+
         $this->flash('danger', 'Username atau password salah.');
+        $this->model('ActivityLog')->record(
+            null,
+            'auth.failed',
+            'user',
+            null,
+            'Login gagal untuk username: ' . mb_substr($username, 0, 100)
+        );
         $this->redirect('auth/login');
     }
 
-    public function logout(): void {
-        unset($_SESSION['user']);
-        $this->flash('success', 'Anda berhasil logout.');
-        $this->redirect('auth/login');
+    public function logout(): void
+    {
+        Security::logout();
+        header('Location: ' . BASEURL . '/auth/login');
+        exit;
     }
 }

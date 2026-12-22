@@ -1,19 +1,25 @@
 <?php
 class Item extends Model {
+    use SoftDeletes;
     protected string $table = 'items';
 
     public function all(): array {
         return $this->db->query(
             "SELECT i.*, c.name AS category_name FROM items i
-             LEFT JOIN categories c ON c.id = i.category_id ORDER BY i.name"
+             LEFT JOIN categories c ON c.id = i.category_id WHERE i.deleted_at IS NULL ORDER BY i.name"
         )->fetchAll();
     }
 
-    public function paginate(int $limit = 10, int $page = 1, string $search = '', string $categoryId = ''): array {
+    public function find(int $id, bool $withTrashed = false) {
+        $sql = 'SELECT i.*, c.name AS category_name FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.id = ?';
+        if (!$withTrashed) $sql .= ' AND i.deleted_at IS NULL';
+        $stmt = $this->db->prepare($sql); $stmt->execute([$id]); return $stmt->fetch();
+    }
+    public function paginate(int $limit = 10, int $page = 1, string $search = '', string $categoryId = '', bool $trashed = false): array {
         $limit = max($limit, 1);
         $page = max($page, 1);
         $offset = ($page - 1) * $limit;
-        $where = [];
+        $where = [$trashed ? 'i.deleted_at IS NOT NULL' : 'i.deleted_at IS NULL'];
         $params = [];
         if ($search !== '') {
             $where[] = '(i.code LIKE :search_code OR i.name LIKE :search_name OR c.name LIKE :search_category)';
@@ -46,33 +52,33 @@ class Item extends Model {
     }
 
     public function totalItems(): int {
-        return (int) $this->db->query('SELECT COUNT(*) FROM items')->fetchColumn();
+        return (int) $this->db->query('SELECT COUNT(*) FROM items WHERE deleted_at IS NULL')->fetchColumn();
     }
 
     public function totalStock(): int {
-        return (int) $this->db->query('SELECT COALESCE(SUM(quantity), 0) FROM items')->fetchColumn();
+        return (int) $this->db->query('SELECT COALESCE(SUM(quantity), 0) FROM items WHERE deleted_at IS NULL')->fetchColumn();
     }
 
     public function totalAssetValue(): float {
-        return (float) $this->db->query('SELECT COALESCE(SUM(quantity * price), 0) FROM items')->fetchColumn();
+        return (float) $this->db->query('SELECT COALESCE(SUM(quantity * price), 0) FROM items WHERE deleted_at IS NULL')->fetchColumn();
     }
 
     public function lowStockCount(): int {
-        return (int) $this->db->query('SELECT COUNT(*) FROM items WHERE quantity <= 5')->fetchColumn();
+        return (int) $this->db->query('SELECT COUNT(*) FROM items WHERE quantity <= 5 AND deleted_at IS NULL')->fetchColumn();
     }
 
     public function lowStockItems(): array {
         return $this->db->query(
             'SELECT i.*, c.name AS category_name FROM items i
-             LEFT JOIN categories c ON c.id = i.category_id WHERE i.quantity <= 5
+             LEFT JOIN categories c ON c.id = i.category_id WHERE i.quantity <= 5 AND i.deleted_at IS NULL
              ORDER BY i.quantity ASC, i.name ASC LIMIT 10'
         )->fetchAll();
     }
 
     public function create(array $data): bool {
         return $this->db->prepare(
-            "INSERT INTO items (code, name, category_id, quantity, unit, price, entry_date, description)
-             VALUES (:code, :name, :category_id, :quantity, :unit, :price, :entry_date, :description)"
+            "INSERT INTO items (code, name, category_id, quantity, unit, price, entry_date, description, photo)
+             VALUES (:code, :name, :category_id, :quantity, :unit, :price, :entry_date, :description, :photo)"
         )->execute($data);
     }
 
@@ -81,9 +87,18 @@ class Item extends Model {
         return $this->db->prepare(
             "UPDATE items SET code = :code, name = :name, category_id = :category_id,
              quantity = :quantity, unit = :unit, price = :price, entry_date = :entry_date,
-             description = :description WHERE id = :id"
+             description = :description, photo = :photo WHERE id = :id AND deleted_at IS NULL"
         )->execute($data);
     }
+    public function report(array $filters = []): array {
+        $where = ['i.deleted_at IS NULL']; $params = [];
+        if (!empty($filters['search'])) { $where[] = '(i.code LIKE :search OR i.name LIKE :search)'; $params['search'] = '%' . $filters['search'] . '%'; }
+        if (!empty($filters['category'])) { $where[] = 'i.category_id = :category'; $params['category'] = (int) $filters['category']; }
+        if (!empty($filters['low_stock'])) { $where[] = 'i.quantity <= :threshold'; $params['threshold'] = (int) ($filters['threshold'] ?? 5); }
+        $stmt = $this->db->prepare('SELECT i.code, i.name, c.name AS category_name, i.quantity, i.unit, i.price, i.entry_date FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ' . implode(' AND ', $where) . ' ORDER BY i.name');
+        $stmt->execute($params); return $stmt->fetchAll();
+    }
+    public function topStock(int $limit = 5): array { return $this->db->query('SELECT name, quantity FROM items WHERE deleted_at IS NULL ORDER BY quantity DESC LIMIT ' . max(1, min($limit, 20)))->fetchAll(); }
 
     public function generateCode(): string {
         $max = $this->db->query(

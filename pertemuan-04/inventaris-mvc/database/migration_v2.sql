@@ -1,7 +1,3 @@
--- ============================================================
--- Migrasi Modul 05 — jalankan SEKALI pada database Modul 04
--- mysql -u root -p < database/migration_v2.sql
--- ============================================================
 USE db_inventory;
 -- 1. Pengguna: status aktif & jejak login
 ALTER TABLE users

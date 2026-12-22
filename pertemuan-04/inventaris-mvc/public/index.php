@@ -26,14 +26,10 @@ if (!isset($_GET['url'])) {
     $_GET['url'] = trim((string) $uri, '/');
 }
 
-// Session dengan cookie aman + batas idle.
 Security::startSession();
-// Semua POST web wajib membawa token CSRF.
-// API dikecualikan karena memakai bearer token.
 $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $route = strtolower(trim((string) ($_GET['url'] ?? ''), '/'));
 if ($requestMethod === 'POST' && !($route === 'api' || str_starts_with($route, 'api/'))) {
     Security::requireCsrf();
 }
-// Jalankan router
 $app = new App();

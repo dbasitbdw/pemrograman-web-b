@@ -5,6 +5,7 @@ class TransactionsController extends Controller {
     }
 
     public function index(): void {
+        $this->authorize('transactions.view');
         $this->view('transactions/index', [
             'title' => 'Riwayat Transaksi',
             'transactions' => $this->model('Transaction')->all(),
@@ -20,6 +21,7 @@ class TransactionsController extends Controller {
     }
 
     private function store(string $type, string $message): void {
+        $this->authorize('transactions.create');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') $this->redirect('transactions');
         $itemId = (int) ($_POST['item_id'] ?? 0);
         $quantity = (int) ($_POST['quantity'] ?? 0);
@@ -35,6 +37,7 @@ class TransactionsController extends Controller {
             'notes' => trim($_POST['notes'] ?? '') ?: null,
         ]);
         $this->flash($ok ? 'success' : 'danger', $ok ? $message : 'Gagal. Stok tidak mencukupi.');
+        if ($ok) $this->logActivity('stock.' . strtolower($type), 'item', $itemId, $type . ' ' . $quantity . ' unit');
         $this->redirect('items');
     }
 }

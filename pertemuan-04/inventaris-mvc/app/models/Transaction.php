@@ -28,6 +28,9 @@ class Transaction extends Model {
     public function create(array $data): bool {
         try {
             $this->db->beginTransaction();
+            $itemCheck = $this->db->prepare('SELECT id FROM items WHERE id = ? AND deleted_at IS NULL LIMIT 1');
+            $itemCheck->execute([(int) $data['item_id']]);
+            if (!$itemCheck->fetchColumn()) { $this->db->rollBack(); return false; }
             $this->db->prepare(
                 "INSERT INTO transactions (item_id, user_id, type, quantity, notes)
                  VALUES (:item_id, :user_id, :type, :quantity, :notes)"
@@ -55,4 +58,19 @@ class Transaction extends Model {
             return false;
         }
     }
+    public function forItem(int $itemId, int $limit = 20): array {
+        $stmt = $this->db->prepare('SELECT t.*, u.full_name AS user_name FROM transactions t LEFT JOIN users u ON u.id = t.user_id WHERE t.item_id = :item_id ORDER BY t.created_at DESC, t.id DESC LIMIT ' . max(1, min($limit, 100)));
+        $stmt->execute(['item_id' => $itemId]); return $stmt->fetchAll();
+    }
+    public function dailyTotals(int $days = 7): array {
+        $days = max(1, min(30, $days)); $rows = $this->db->query("SELECT DATE(created_at) day, SUM(CASE WHEN type='IN' THEN quantity ELSE 0 END) total_in, SUM(CASE WHEN type='OUT' THEN quantity ELSE 0 END) total_out FROM transactions WHERE created_at >= (CURDATE() - INTERVAL {$days} DAY) GROUP BY DATE(created_at) ORDER BY day")->fetchAll();
+        $map = []; foreach ($rows as $r) $map[$r['day']] = $r; $result = [];
+        for ($i = $days - 1; $i >= 0; $i--) { $date = date('Y-m-d', strtotime("-$i day")); $result[] = ['label' => date('d/m', strtotime($date)), 'in' => (int) ($map[$date]['total_in'] ?? 0), 'out' => (int) ($map[$date]['total_out'] ?? 0)]; }
+        return $result;
+    }
+    public function report(string $from = '', string $to = '', string $type = ''): array {
+        $where = []; $params = []; if ($from !== '') { $where[] = 't.created_at >= :from'; $params['from'] = $from . ' 00:00:00'; } if ($to !== '') { $where[] = 't.created_at <= :to'; $params['to'] = $to . ' 23:59:59'; } if (in_array($type, ['IN','OUT'], true)) { $where[] = 't.type = :type'; $params['type'] = $type; }
+        $stmt = $this->db->prepare('SELECT t.created_at, i.code item_code, i.name item_name, t.type, t.quantity, u.full_name user_name, t.notes FROM transactions t LEFT JOIN items i ON i.id=t.item_id LEFT JOIN users u ON u.id=t.user_id ' . ($where ? 'WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY t.created_at, t.id'); $stmt->execute($params); return $stmt->fetchAll();
+    }
+    public function summary(string $from = '', string $to = ''): array { $rows = $this->report($from, $to); $result = ['total_in'=>0,'total_out'=>0,'total_rows'=>count($rows)]; foreach ($rows as $r) $result[$r['type'] === 'IN' ? 'total_in' : 'total_out'] += (int) $r['quantity']; return $result; }
 }
